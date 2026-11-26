@@ -1,0 +1,76 @@
+---
+- name: Install code-server behind Nginx
+  hosts: codeserver
+  become: true
+  vars:
+    codeserver_password: "{{ lookup('ansible.builtin.password', playbook_dir + '/.codeserver-password', length=32, chars=['ascii_letters','digits']) }}"
+  tasks:
+    - name: Install Nginx
+      ansible.builtin.apt:
+        name: nginx
+        update_cache: true
+        cache_valid_time: 3600
+    - name: Read official code-server release
+      ansible.builtin.uri:
+        url: https://api.github.com/repos/coder/code-server/releases/latest
+      register: release
+    - name: Select the Linux amd64 Debian package
+      ansible.builtin.set_fact:
+        package: "{{ release.json.assets | selectattr('name', 'match', '^code-server_.*_amd64[.]deb$') | first }}"
+    - name: Download the verified package
+      ansible.builtin.get_url:
+        url: "{{ package.browser_download_url }}"
+        dest: "/var/cache/{{ package.name }}"
+        checksum: "{{ package.digest }}"
+        mode: '0644'
+    - name: Install code-server
+      ansible.builtin.apt:
+        deb: "/var/cache/{{ package.name }}"
+    - name: Set up the service account
+      ansible.builtin.user:
+        name: workshop-ide
+        home: /var/lib/code-server
+        create_home: true
+        system: true
+        shell: /bin/bash
+    - name: Configure the systemd unit
+      ansible.builtin.template:
+        src: code-server.service.j2
+        dest: /lib/systemd/system/code-server.service
+        mode: '0600'
+      no_log: true
+      notify: Restart code-server
+    - name: Configure Nginx
+      ansible.builtin.template:
+        src: code-server.conf.j2
+        dest: /etc/nginx/sites-available/code-server.conf
+        mode: '0644'
+      notify: Restart Nginx
+    - name: Enable the site
+      ansible.builtin.file:
+        src: /etc/nginx/sites-available/code-server.conf
+        dest: /etc/nginx/sites-enabled/code-server.conf
+        state: link
+      notify: Restart Nginx
+    - name: Check Nginx configuration
+      ansible.builtin.command: nginx -t
+      changed_when: false
+    - name: Apply service changes
+      ansible.builtin.meta: flush_handlers
+    - name: Enable and start both services
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        enabled: true
+        state: started
+      loop: [code-server, nginx]
+  handlers:
+    - name: Restart code-server
+      ansible.builtin.systemd:
+        name: code-server
+        daemon_reload: true
+        state: restarted
+    - name: Restart Nginx
+      ansible.builtin.systemd:
+        name: nginx
+        daemon_reload: true
+        state: restarted

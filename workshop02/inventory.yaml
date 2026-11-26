@@ -1,0 +1,8 @@
+all:
+  hosts:
+    codeserver:
+      ansible_host: 10.120.0.3
+      ansible_user: root
+      ansible_ssh_private_key_file: /root/.ssh/workshop-target
+      public_ip: 165.227.58.160
+      codeserver_domain: code-165.227.58.160.nip.io

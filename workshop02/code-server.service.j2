@@ -1,0 +1,11 @@
+[Unit]
+Description=Workshop code-server
+After=network.target
+[Service]
+User=workshop-ide
+WorkingDirectory=/var/lib/code-server
+Environment="PASSWORD={{ codeserver_password }}"
+ExecStart=/usr/bin/code-server --bind-addr 127.0.0.1:8080 --user-data-dir /var/lib/code-server/data --auth password /var/lib/code-server
+Restart=on-failure
+[Install]
+WantedBy=multi-user.target
